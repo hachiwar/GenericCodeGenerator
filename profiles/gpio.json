@@ -1,0 +1,88 @@
+{
+  "source": {
+    "path": "../data/gpio.xlsx",
+    "sheet": "GPIO配置",
+    "table": "GPIO_TABLE"
+  },
+  "rows": {
+    "skip_if_empty": "宏定义"
+  },
+  "fields": {
+    "port": {
+      "column": "端口",
+      "required": true,
+      "enum": ["GPIOA", "GPIOB"]
+    },
+    "port_id": {
+      "column": "管脚标识",
+      "required": true
+    },
+    "macro_name": {
+      "column": "宏定义",
+      "required": true
+    },
+    "direction_enum": {
+      "column": "方向",
+      "required": true,
+      "enum": ["输入", "输出"],
+      "map": {
+        "输入": "BSP_GPIO_DIR_INPUT",
+        "输出": "BSP_GPIO_DIR_OUTPUT"
+      }
+    },
+    "pull_enable_enum": {
+      "column": "上下拉",
+      "default": "无",
+      "enum": ["无", "上拉", "下拉"],
+      "map": {
+        "无": "BSP_GPIO_PULL_DISABLE",
+        "上拉": "BSP_GPIO_PULL_ENABLE",
+        "下拉": "BSP_GPIO_PULL_ENABLE"
+      }
+    },
+    "pull_updown_enum": {
+      "column": "上下拉",
+      "default": "无",
+      "enum": ["无", "上拉", "下拉"],
+      "map": {
+        "无": "BSP_GPIO_PULL_DOWN",
+        "上拉": "BSP_GPIO_PULL_UP",
+        "下拉": "BSP_GPIO_PULL_DOWN"
+      }
+    },
+    "default_level_enum": {
+      "column": "默认电平",
+      "default": "低",
+      "enum": ["低", "高"],
+      "map": {
+        "低": "BSP_GPIO_LEVEL_LOW",
+        "高": "BSP_GPIO_LEVEL_HIGH"
+      }
+    },
+    "gpio_type": {
+      "column": "类型",
+      "required": true,
+      "enum": ["LED", "KEY"],
+      "map": {
+        "LED": "BSP_GPIO_LED",
+        "KEY": "BSP_GPIO_KEY"
+      }
+    }
+  },
+  "unique": [
+    ["macro_name"],
+    ["port_id"]
+  ],
+  "order_by": ["port", "macro_name"],
+  "group_by": "port",
+  "section_order": ["GPIOA", "GPIOB"],
+  "section_titles": {
+    "GPIOA": "GPIOA",
+    "GPIOB": "GPIOB"
+  },
+  "output": {
+    "template": "../templates/bsp_gpio_cfg.c.j2",
+    "code_path": "../generated/bsp_gpio_cfg.c",
+    "json_path": "../generated/bsp_gpio_cfg.normalized.json"
+  }
+}

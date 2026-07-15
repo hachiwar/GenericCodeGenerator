@@ -1,0 +1,9 @@
+BSP_GPIO_CFG_STRU g_gpioCfgTbl[] =
+{
+{% for section in sections %}
+    /* {{ section.title }} */
+{% for gpio in section.gpios %}
+    { {{ "%-42s" | format(gpio.port_id ~ ",") }} {{ "%-32s" | format(gpio.macro_name ~ ",") }} {{ "%-25s" | format(gpio.direction_enum ~ ",") }} {{ "%-25s" | format(gpio.pull_enable_enum ~ ",") }} {{ "%-23s" | format(gpio.pull_updown_enum ~ ",") }} {{ "%-25s" | format(gpio.default_level_enum ~ ",") }} {{ gpio.gpio_type }} }{{ "," if not gpio.is_last }}
+{% endfor %}
+{% endfor %}
+};

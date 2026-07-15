@@ -1,0 +1,4 @@
+interface:
+  display_name: "表格代码生成"
+  short_description: "将 Excel 或 CSV 配置转换为校验后的代码。"
+  default_prompt: "使用 $table-codegen 将这个 Excel 或 CSV 表格转换为可验证的代码。"
