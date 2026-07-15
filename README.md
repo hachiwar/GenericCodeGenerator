@@ -1,12 +1,12 @@
 # Generic Code Generator
 
-将 Excel（`.xlsx`）或 CSV（`.csv`）业务配置表转换为经过校验的标准 JSON，再用 Jinja2 渲染为 C、H 或其他文本代码。
+将 Excel（`.xlsx`）或 CSV（`.csv`）业务表转换为经过校验的标准 JSON，再使用 Jinja2 生成 C、H 或其他文本代码。
 
 ```text
-XLSX / CSV -> profile JSON -> 标准 JSON -> Jinja2 -> 代码
+一个或多个 Sheet/CSV -> datasets -> 合并 JSON + 分类 JSON -> 一个或多个 Jinja2 模板 -> 代码
 ```
 
-## 安装与运行
+## 运行
 
 ```text
 python -m pip install -r requirements.txt
@@ -14,61 +14,95 @@ python generator.py profiles/gpio.json
 python -m unittest discover -s tests -v
 ```
 
-示例会产生：
+示例 `data/gpio.xlsx` 有两个 Sheet：`GPIO配置` 和 `中断配置`。运行后会生成：
 
 ```text
-generated/bsp_gpio_cfg.normalized.json
+generated/board.normalized.json       # 所有数据集的合并 JSON
+generated/gpio.normalized.json        # GPIO 分类 JSON
+generated/irq.normalized.json         # 中断分类 JSON
 generated/bsp_gpio_cfg.c
+generated/bsp_gpio_irq_cfg.c
 ```
 
-`data/gpio.xlsx` 使用 `GPIO配置` Sheet 内的 `GPIO_TABLE` Excel Table；`data/gpio.csv` 是相同数据的 CSV 示例。CSV 的第一行必须是表头。
+## 多 Sheet profile
 
-## Profile 规则
-
-`profiles/gpio.json` 是完整示例，关键字段如下：
-
-| 配置项 | 用途 |
-|---|---|
-| `source.path` | 输入 XLSX/CSV 路径，相对 profile 所在目录 |
-| `source.sheet` | XLSX Sheet 名；CSV 不需要 |
-| `source.table` | 可选 Excel Table 名；未设置时用 `header_row` |
-| `fields` | 标准 JSON 字段与源列、必填、默认值、枚举、映射的对应关系 |
-| `unique` | 唯一键，可为单字段或多字段组合 |
-| `rows.skip_if_empty` | 空行跳过规则，可为一个列名或列名数组 |
-| `group_by` | 输出模板分段的标准字段 |
-| `output` | Jinja2 模板、标准 JSON、代码输出路径 |
-
-字段映射示例：
+每个 `datasets.<名称>` 独立指定输入、字段映射、唯一性、排序和分组。多个数据集可读取同一个 XLSX 的不同 Sheet，也可读取不同 CSV/XLSX。
 
 ```json
-"direction_enum": {
-  "column": "方向",
-  "required": true,
-  "enum": ["输入", "输出"],
-  "map": {
-    "输入": "BSP_GPIO_DIR_INPUT",
-    "输出": "BSP_GPIO_DIR_OUTPUT"
+{
+  "datasets": {
+    "gpio": {
+      "source": {"path": "../data/gpio.xlsx", "sheet": "GPIO配置", "table": "GPIO_TABLE"},
+      "fields": {"macro_name": {"column": ["宏定义", "GPIO宏"], "required": true}}
+    },
+    "irq": {
+      "source": {"path": "../data/gpio.xlsx", "sheet": "中断配置", "table": "IRQ_TABLE"},
+      "fields": {"handler": {"column": ["处理函数", "回调函数"], "required": true}}
+    }
   }
 }
 ```
 
-校验失败会阻止生成，且输出错误行号与原因。生成器不会写出部分 C/H 代码。
+`column` 可以是单列名，或按优先级排列的列名别名数组。第一个实际存在的列会被使用；若全部不存在，生成失败。
 
-## Jinja2 模板
+## 校验
 
-模板应只使用标准 JSON 字段和展示逻辑。业务转换必须在 profile 的 `map` 中完成，例如：
+单个数据集支持：
+
+- `required`：必填字段；
+- `default`：空值默认值；
+- `enum`：源表允许值；
+- `map`：源表值到代码枚举的精确映射；
+- `unique`：单字段或联合唯一键；
+- `rows.skip_if_empty`：空行跳过规则。
+
+跨数据集配置层面目前提供最常用的条件必填校验：
+
+```json
+"checks": [{
+  "type": "required_when",
+  "dataset": "gpio",
+  "field": "default_level_enum",
+  "when": {
+    "field": "direction_enum",
+    "equals": "BSP_GPIO_DIR_OUTPUT"
+  }
+}]
+```
+
+`when` 支持 `equals` 或 `not_equals`。条件字段和值都使用**映射后的标准字段值**，因此检查与模板看到的数据一致。
+
+## JSON 与代码输出
+
+`output.json_path` 总是写入合并 JSON；`output.dataset_json_paths` 可按数据集另存 JSON；`output.templates` 可同时渲染多个代码文件：
+
+```json
+"output": {
+  "json_path": "../generated/board.normalized.json",
+  "dataset_json_paths": {"gpio": "../generated/gpio.normalized.json"},
+  "templates": [
+    {"template": "../templates/bsp_gpio_cfg.c.j2", "code_path": "../generated/bsp_gpio_cfg.c"}
+  ]
+}
+```
+
+模板上下文固定为 `datasets`。例如：
 
 ```jinja2
-{% for section in sections %}
+{% for section in datasets.gpio.sections %}
     /* {{ section.title }} */
-{% for gpio in section.gpios %}
+{% for gpio in section.rows %}
     { {{ gpio.port_id }}, {{ gpio.direction_enum }} }{{ "," if not gpio.is_last }}
 {% endfor %}
 {% endfor %}
 ```
 
+## 中文列名与 Jinja2
+
+中文列名只出现于 profile 的 `column` 配置，例如 `"column": "宏定义"`。profile 将它规范化为 ASCII 字段名，如 `macro_name`；Jinja2 始终写 `gpio.macro_name`。
+
+虽然 Jinja2 可用 `row["宏定义"]` 访问中文键，但不建议这样做：模板会直接耦合 Excel 表头，列名修改后难以维护。统一通过 profile 映射能同时处理中文表头、别名和代码命名。
+
 ## AI Skill
 
-仓库内的 [skills/table-codegen/SKILL.md](skills/table-codegen/SKILL.md) 是中文 Skill 源码。将其安装到 Codex 的 skills 目录后，AI 可以按统一流程接入新业务表格、维护 profile/模板，并运行生成与验证。
-
-Skill 只修改源表、profile 和模板；正式生成始终执行 `generator.py`，以确保输出可审计、可复现。
+[skills/table-codegen/SKILL.md](skills/table-codegen/SKILL.md) 是中文 Codex Skill 源码。它指导 AI 接入新表格、修改 profile/模板、运行生成器，并依据“表格、profile、模板”三层定位问题。

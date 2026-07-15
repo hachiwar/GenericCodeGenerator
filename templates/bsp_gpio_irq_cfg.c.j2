@@ -1,0 +1,6 @@
+BSP_GPIO_IRQ_CFG_STRU g_gpioIrqCfgTbl[] =
+{
+{% for irq in datasets.irq.rows %}
+    { {{ "%-18s" | format(irq.gpio_macro ~ ",") }} {{ "%-12s" | format(irq.irq_no ~ ",") }} {{ "%-28s" | format(irq.handler ~ ",") }} {{ irq.edge_enum }} }{{ "," if not irq.is_last }}
+{% endfor %}
+};
